@@ -6,21 +6,6 @@ This source repository does not vendor dependency source or distribute compiled 
 
 ## Public data included in the repository
 
-### go-zenon receive qualification probes
-
-The following qualification probes adapt the mock harness from
-[go-zenon commit 85c3979](https://github.com/zenon-network/go-zenon/tree/85c39796fa5ab6fb5ca16e61af34b6616f0ceafe).
-They retain **GPL-3.0-only** terms under their SPDX headers. The
-[upstream license text](licenses/GPL-3.0-go-zenon.txt) accompanies the probes.
-The notices describe the source attribution and project modifications.
-
-| Probe | Attribution |
-| --- | --- |
-| `compatibility/nom_receive_commit_test.go.txt` | [Receive commit notice](docs/NOM_RECEIVE_COMMIT_NOTICE.md) |
-| `compatibility/nom_receive_credit_test.go.txt` | [Receive credit notice](docs/NOM_RECEIVE_CREDIT_NOTICE.md) |
-| `compatibility/nom_receive_point_types_test.go.txt` | [Receive point types notice](docs/NOM_RECEIVE_POINT_TYPES_NOTICE.md) |
-| `compatibility/nom_receive_sequencing_test.go.txt` | [Receive sequencing notice](docs/NOM_RECEIVE_SEQUENCING_NOTICE.md) |
-
 ### BIP340 verification vectors
 
 `tests/fixtures/bip340_public_vectors.json` contains the public verification fields from all 19 rows of the [official CSV](https://github.com/bitcoin/bips/blob/927b6de9915c9262615a6399de51b200f81e5aa4/bip-0340/test-vectors.csv) at Bitcoin BIPs commit `927b6de9915c9262615a6399de51b200f81e5aa4`. The JSON records the source URL and original CSV SHA-256. The secret-key and auxiliary-randomness columns are omitted; the public verification values and expected results are retained.

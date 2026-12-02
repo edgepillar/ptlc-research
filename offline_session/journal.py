@@ -302,10 +302,19 @@ def _validate_state(state):
                 raise ValueError("invalid reorg marker")
 
 
-def _regular_private(path):
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
+def _regular_private(info):
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or info.st_mode & 0o077 or info.st_uid != os.geteuid()):
         raise Quarantined("journal files require private regular-file ownership")
+    return info
+
+
+def _owned_directory(path, *, private=False):
+    info = path.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or info.st_mode & (0o077 if private else 0o022)):
+        raise Quarantined("journal directory ownership is unsupported")
+    return info
 
 
 def _sync_directory(path):
@@ -363,15 +372,16 @@ class Journal:
         if root.is_symlink() or anchor.is_symlink():
             raise Quarantined("symlink state paths are unsupported")
         root.mkdir(mode=0o700, exist_ok=True)
-        info = root.stat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o022 or info.st_uid != os.geteuid():
-            raise Quarantined("journal directory ownership is unsupported")
-        self._root = root.resolve()
-        self._anchor = anchor.parent.resolve() / anchor.name
+        root_info = _owned_directory(root, private=True)
+        self._root = root.resolve(strict=True)
+        if not os.path.samestat(root_info, _owned_directory(self._root, private=True)):
+            raise Quarantined("journal directory changed during selection")
+        if not anchor.parent.is_dir():
+            raise InvalidInput("checkpoint parent must already exist")
+        self._anchor = anchor.parent.resolve(strict=True) / anchor.name
         if self._anchor == self._root or self._root in self._anchor.parents:
             raise InvalidInput("checkpoint must be outside the journal directory")
-        if not self._anchor.parent.is_dir():
-            raise InvalidInput("checkpoint parent must already exist")
+        anchor_parent_info = _owned_directory(self._anchor.parent)
         self._dbpath = self._root / "journal.sqlite3"
         self._take_lock(self._root / "journal.lock")
         self._take_lock(self._anchor.with_name(self._anchor.name + ".lock"))
@@ -381,22 +391,30 @@ class Journal:
         if db_exists != anchor_exists:
             raise Quarantined("journal and checkpoint must both exist or both be absent")
         for suffix in ("-wal", "-shm"):
-            if Path(str(self._dbpath) + suffix).exists():
+            sidecar = Path(str(self._dbpath) + suffix)
+            if sidecar.exists() or sidecar.is_symlink():
                 raise Quarantined("unsupported SQLite sidecar")
         rollback = Path(str(self._dbpath) + "-journal")
         if rollback.exists() or rollback.is_symlink():
-            _regular_private(rollback)
+            _regular_private(rollback.lstat())
+        anchor_info = None
         if db_exists:
-            _regular_private(self._dbpath)
-            _regular_private(self._anchor)
+            db_info = _regular_private(self._dbpath.lstat())
+            anchor_info = _regular_private(self._anchor.lstat())
         else:
-            descriptor = os.open(str(self._dbpath), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            os.close(descriptor)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            descriptor = os.open(self._dbpath, flags, 0o600)
+            try:
+                db_info = _regular_private(os.fstat(descriptor))
+            finally:
+                os.close(descriptor)
             _sync_directory(self._root)
+        self._check_open_paths(root_info, anchor_parent_info, db_info, anchor_info)
         self._connection = sqlite3.connect(
             "file:" + quote(str(self._dbpath), safe="/") + "?mode=rw",
             uri=True, isolation_level=None, timeout=0,
         )
+        self._check_open_paths(root_info, anchor_parent_info, db_info, anchor_info)
         if self._connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
             raise Quarantined("unsupported SQLite journal mode")
         self._connection.execute("PRAGMA synchronous=FULL")
@@ -411,7 +429,7 @@ class Journal:
             self._persist(self._state, initializing=True)
         else:
             try:
-                self._load()
+                self._load(anchor_info)
             except Exception:
                 raise Quarantined("journal checkpoint validation failed") from None
             recovered = copy.deepcopy(self._state)
@@ -430,23 +448,40 @@ class Journal:
             if changed:
                 self._persist(recovered)
 
+    def _check_open_paths(self, root, anchor_parent, database, anchor):
+        if (not os.path.samestat(root, _owned_directory(self._root, private=True))
+                or not os.path.samestat(anchor_parent, _owned_directory(self._anchor.parent))
+                or not os.path.samestat(database, _regular_private(self._dbpath.lstat()))):
+            raise Quarantined("journal paths changed during SQLite open")
+        if anchor is None:
+            try:
+                self._anchor.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise Quarantined("checkpoint appeared during SQLite open")
+        elif not os.path.samestat(anchor, _regular_private(self._anchor.lstat())):
+            raise Quarantined("checkpoint changed during SQLite open")
+        for path, descriptor in self._locks:
+            info = _regular_private(os.fstat(descriptor))
+            if not os.path.samestat(info, _regular_private(path.lstat())):
+                raise Quarantined("journal lock changed during SQLite open")
+
     def _take_lock(self, path):
-        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
         descriptor = os.open(str(path), flags, 0o600)
         try:
-            info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
-                raise Quarantined("lock ownership is unsupported")
+            _regular_private(os.fstat(descriptor))
             try:
                 fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Busy("journal ownership is already held") from None
-            self._locks.append(descriptor)
+            self._locks.append((path, descriptor))
         except BaseException:
             os.close(descriptor)
             raise
 
-    def _load(self):
+    def _load(self, anchor_info):
         rows = self._connection.execute(
             "SELECT slot, version, lineage, sequence, state_json, digest FROM checkpoint"
         ).fetchall()
@@ -466,8 +501,14 @@ class Journal:
         calculated = _digest(lineage, sequence, state)
         if calculated != stored_digest:
             raise Quarantined("checkpoint content digest mismatch")
-        with self._anchor.open("rb") as stream:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with open(self._anchor, "rb", opener=lambda path, _: os.open(path, flags)) as stream:
+            info = _regular_private(os.fstat(stream.fileno()))
+            if not os.path.samestat(anchor_info, info):
+                raise Quarantined("checkpoint changed before reading")
             anchor_raw = stream.read(1025)
+            if not os.path.samestat(info, _regular_private(self._anchor.lstat())):
+                raise Quarantined("checkpoint changed during reading")
         if len(anchor_raw) > 1024:
             raise Quarantined("checkpoint anchor is invalid")
         anchor = _decode(anchor_raw)
@@ -1124,7 +1165,7 @@ class Journal:
             except BaseException:
                 self._poisoned = True
             self._connection = None
-        for descriptor in reversed(self._locks):
+        for _, descriptor in reversed(self._locks):
             try:
                 fcntl.flock(descriptor, fcntl.LOCK_UN)
             finally:

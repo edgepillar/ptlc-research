@@ -138,10 +138,10 @@ defines the separate source, original-stream, nonexecution and measurement gates
 
 The [18db0ca source record](docs/NOM_DEV_18DB0CA.md) reconstructs 621 file
 records from the [54f6bad inventory](docs/NOM_DEV_54F6BAD.md) and a two-workflow
-delta. The final v1 compatibility check targets the separate upstream
-[0.0.11-rc3 candidate](https://github.com/zenon-network/go-zenon/tree/d44923bb3407adb8fe7649d33e6b4e47af861cd7).
-Its compatibility check is pending. The qualified behavior and journal pin is
-`77ba9c7`.
+delta. The [v1 release-candidate compatibility record](docs/NOM_RC3_COMPATIBILITY.md)
+selects the upstream 0.0.11-rc3 revision and records the source comparison and
+ABI selector check. Candidate native tests are pending. The earlier qualified
+behavior and journal pin is `77ba9c7`.
 
 The [ab8ee8d upstream tracking corpus](docs/NOM_DEV_AB8EE8D.md) reconstructs
 574 source records. Its 39-entry delta identifies acknowledgement recency,
@@ -198,6 +198,10 @@ tests, frozen source inventories, failed evidence and review subjects remain in
 place. The [current-source review packet](docs/NOM_CURRENT_REVIEW_HANDOFF.md)
 selects an older explicit subject and remains unassessed.
 
+The [v1 architecture handoff](ARCHITECTURE_HANDOFF.md) records freeze acceptance,
+reference maintenance and the proposed follow-on component boundaries.
+
 Original contributions use the [MIT license](LICENSE). External material retains
-its own terms; [third-party notices](THIRD_PARTY_NOTICES.md) describe the current
-inventory and the additional work required before dependency or binary release.
+its own terms. See the [third-party notices](THIRD_PARTY_NOTICES.md) and the
+[GPL-3.0-only go-zenon probe notices](licenses/GO_ZENON_NOTICES.md) for attribution
+and release requirements.

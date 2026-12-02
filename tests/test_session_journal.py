@@ -371,6 +371,35 @@ class JournalTests(unittest.TestCase):
                 with self.assertRaises(Busy):
                     Journal.open(clone, self.anchor)
 
+    def test_database_directory_requires_private_mode_before_sqlite_open(self):
+        self.root.mkdir(mode=0o700)
+        self.root.chmod(0o755)
+        with patch("sqlite3.connect") as connect:
+            with self.assertRaises(Quarantined):
+                self.open()
+            connect.assert_not_called()
+
+    def test_database_replacement_during_connect_refuses_before_sqlite_queries(self):
+        with self.open() as journal:
+            self.initialize(journal)
+        database = self.root / "journal.sqlite3"
+        retained = self.root / "prior.sqlite3"
+
+        def replace_database(*args, **kwargs):
+            database.rename(retained)
+            shutil.copy2(retained, database)
+            return connection
+
+        with patch("sqlite3.connect", side_effect=replace_database) as connect:
+            connection = connect.return_value
+            with self.assertRaises(Quarantined):
+                self.open()
+            connection.execute.assert_not_called()
+            connection.close.assert_called_once_with()
+        self.assertTrue(retained.is_file())
+        with self.open() as journal:
+            self.assertEqual(journal.get_session(self.session)["terms_digest"], self.terms.digest_hex)
+
     def test_companion_lock_inode_persists_and_snapshots_are_copies(self):
         with self.open() as journal:
             self.initialize(journal)

@@ -8,8 +8,7 @@
 use std::thread::{self, ThreadId};
 
 use musig2::{
-    AggNonce, BinaryEncoding, KeyAggContext, LiftedSignature, PartialSignature, PubNonce, SecNonce,
-    adaptor,
+    AggNonce, BinaryEncoding, KeyAggContext, PartialSignature, PubNonce, SecNonce, adaptor,
     secp::{MaybeScalar, Point, Scalar},
 };
 use serde_json::{Value, json};

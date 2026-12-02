@@ -29,6 +29,15 @@ The journal uses persistent POSIX advisory locks for the directory and separate 
 
 SQLite stores a canonical public-state snapshot and its version, lineage, sequence and digest. A separately stored checkpoint outside the journal directory records the corresponding head. Opening recomputes the actual state digest and checks the checkpoint; comparing only two stored digest fields would miss payload changes.
 
+Opening requires a private owned state directory and an owned checkpoint
+directory that other users cannot modify. The owner compares directory, lock,
+database and checkpoint inode selections around the pathname-based SQLite
+connection. It reads the checkpoint through a no-follow file descriptor and
+checks its identity again after the read. Stable substitutions cause quarantine
+before recovery changes are applied. Python's SQLite interface still opens by
+path. Trusted directory ancestors and exclusion of concurrent same-user path
+manipulation remain necessary.
+
 The current storage schema and digest domain are version 7. Opening versions 1 through 6 quarantines them without modifying either copy. No automatic migration or reset is provided. Transcript schema v1 remains unchanged; optional nonce-bound contexts extend it while historical static context bytes remain identical.
 
 For each mutation the database commit precedes checkpoint replacement. The checkpoint is written to a temporary file, flushed, atomically replaced and its parent directory synchronized before success is returned. This is deliberately **not** presented as one atomic transaction across two files. An interruption in the gap can leave mismatched heads, which cause quarantine instead of automatic repair or another producer attempt.
