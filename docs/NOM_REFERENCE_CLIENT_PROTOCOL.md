@@ -348,7 +348,7 @@ not completed independent reviews or permission records.
 
 ## CLI mapping and acceptance
 
-The first six commands below are present in the Python source at
+The first seven commands below are present in the Python source at
 [`reference_client/__main__.py`](../reference_client/__main__.py). Invoke them
 with `python3 -B -m reference_client COMMAND`, supplying one bounded public JSON
 object on standard input. This is implementation presence, not an execution or

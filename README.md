@@ -136,10 +136,12 @@ including setup, fetch and post work. Its one measured workspace peak is
 The [fast-path qualification procedure](docs/PUBLIC_CLIENT_FAST_QUALIFICATION.md)
 defines the separate source, original-stream, nonexecution and measurement gates.
 
-The tracked upstream candidate `54f6bad` reconstructs 621 file records from
-the `ab8ee8d` inventory and a delta with 52 additions, 60 changes and five
-removals. Native compatibility for `54f6bad` remains UNFILLED. The behavior
-and journal pin is `77ba9c7`. See the [54f6bad source record](docs/NOM_DEV_54F6BAD.md).
+The [18db0ca source record](docs/NOM_DEV_18DB0CA.md) reconstructs 621 file
+records from the [54f6bad inventory](docs/NOM_DEV_54F6BAD.md) and a two-workflow
+delta. The final v1 compatibility check targets the separate upstream
+[0.0.11-rc3 candidate](https://github.com/zenon-network/go-zenon/tree/d44923bb3407adb8fe7649d33e6b4e47af861cd7).
+Its compatibility check is pending. The qualified behavior and journal pin is
+`77ba9c7`.
 
 The [ab8ee8d upstream tracking corpus](docs/NOM_DEV_AB8EE8D.md) reconstructs
 574 source records. Its 39-entry delta identifies acknowledgement recency,

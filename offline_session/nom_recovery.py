@@ -452,6 +452,8 @@ class NomRecovery:
 
     def close(self):
         if self._closed: return
+        if self._pid != os.getpid() or self._thread is not threading.current_thread():
+            raise Quarantined("reference journal owner is unavailable")
         self._closed = True
         if self._fd is not None:
             try: os.close(self._fd)

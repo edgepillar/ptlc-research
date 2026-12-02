@@ -189,10 +189,13 @@ class NomRecoveryTests(unittest.TestCase):
         with self.assertRaises(RecoveryError): self.open()
         results = []
         def other_thread():
-            try: store.status()
-            except RecoveryError: results.append("refused")
+            for operation in (store.status, store.close):
+                try: operation()
+                except Quarantined: results.append("refused")
         thread = threading.Thread(target=other_thread); thread.start(); thread.join()
-        self.assertEqual(results, ["refused"])
+        self.assertEqual(results, ["refused", "refused"])
+        self.assertTrue(store.status()["initialized"])
+        with self.assertRaises(RecoveryError): self.open()
         self.path.rename(self.base / "old.log"); self.path.write_bytes(b"synthetic"); self.path.chmod(0o600)
         with self.assertRaises(RecoveryError): store.status()
 

@@ -94,7 +94,7 @@ python3 -B scripts/qualify_recovery_model.py --verifier qualification/target/deb
 ```
 
 Build the pinned public examples and populate dependencies using the existing
-[offline commands](../README.md#run-the-offline-checks). Use the corresponding
+[offline commands](../README.md#evidence-and-checks). Use the corresponding
 executable paths when `CARGO_TARGET_DIR` is configured. The qualifier uses no
 node, private signer, network call or real funds. It returns 0 only when all nine
 selected behavioral cases pass, and 1 for a failed qualification. Exhaustion is

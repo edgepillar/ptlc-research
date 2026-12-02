@@ -354,7 +354,7 @@ git archive --format=tar --output=.research-cache/review-source.tar e592633e4c63
 ## Reproduce bounded behavior
 
 Use a separate checkout of the exact subject for execution. Follow the subject's
-[offline commands](../README.md#run-the-offline-checks): required OpenSSL Python
+[offline commands](../README.md#evidence-and-checks): required OpenSSL Python
 discovery, locked Rust tests, both read-only Go modules, all three actual Rust
 subprocess integrations and the models at explicitly recorded bounds. Report
 each command, toolchain, result and skip separately. Dependency acquisition is

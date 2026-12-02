@@ -55,7 +55,7 @@ preserve both fixed subjects and existing entry-point boundaries.
 - Keep Bitcoin transactions, session recovery and chain observation separate from node consensus changes. A core contribution requires current upstream coordination and its own review.
 - Changes involving secret signing, nonce ownership, restored copies, authenticated peers or chain integration must state their safety argument and missing review or validation. Offline results do not authorize deployment or real funds.
 
-Use the [reproduction commands](README.md#run-the-offline-checks). Run the offline suite and artifact checks after relevant edits, plus the affected Rust, Go or subprocess integration checks. Report the commands, outcomes, failures and skipped checks without private environment data. Distinguish local results from hosted CI, process termination from power loss, and code review from independent cryptographic review.
+Use the [reproduction commands](README.md#evidence-and-checks). Run the offline suite and artifact checks after relevant edits, plus the affected Rust, Go or subprocess integration checks. Report the commands, outcomes, failures and skipped checks without private environment data. Distinguish local results from hosted CI, process termination from power loss, and code review from independent cryptographic review.
 
 For potential vulnerabilities, follow [SECURITY.md](SECURITY.md). Review the exact file set, commit metadata and destination before publication; do not implicitly use an installed Git identity. Artifact scans are a limited check, not proof that a contribution contains no sensitive information.
 
