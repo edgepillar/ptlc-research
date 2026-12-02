@@ -19,6 +19,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from qualification.mount_boundary import mount_id
 from qualification import nom_dev_821bdd2 as selected
 from qualification import nom_dev_821bdd2 as reproduction
 from scripts import nom_821bdd2_command as capture
@@ -116,7 +117,7 @@ def qualify(source, workspace, go, expected_go, proxy, cc, *, root=ROOT, sdk=Non
     info = workspace.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
         and stat.S_IMODE(info.st_mode) == 0o700 and not any(workspace.iterdir())
-        and info.st_dev == source.stat().st_dev
+        and mount_id(workspace, info) == mount_id(source, source.lstat())
         and shutil.disk_usage(workspace).free >= FLOOR + RESERVATION)
     paths = ('home', 'gopath', 'modules', 'build', 'temporary', 'handoffs', 'commands')
     for name in paths:

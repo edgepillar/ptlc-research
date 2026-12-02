@@ -7,6 +7,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from qualification import nom_current_admission as common
 from qualification import nom_dev_661b5ef_source as upstream
+from qualification.mount_boundary import mount_id
 from qualification.nom_keyless_supervisor import number, replace_bytes, uint
 from offline_session.nom_wire import account_block_hash
 
@@ -43,6 +45,7 @@ FROZEN = {
     'offline_session/nom_wire.py':'d79dd83b98b6a31c3b5b15deb26ea4b671d2ed96dab03bf02381b9648492b839',
 }
 OWN_INPUTS = {DRIVER,VALUES,'qualification/nom_fee_original_boundary.py',
+    'qualification/mount_boundary.py',
     'scripts/prepare_nom_fee_original_boundary.py','tests/test_nom_fee_original_boundary.py'}
 
 
@@ -203,19 +206,26 @@ def compare_files(directory,expected):
         directories.update('/'.join(parts[:i]) for i in range(1,len(parts)))
     assert len({name.casefold() for name in expected}) == len(expected)
     seen = {}
-    device = directory.stat().st_dev
-    for path in sorted(directory.rglob('*')):
-        assert not path.is_symlink()
-        info = path.lstat()
-        assert info.st_dev == device
-        name = path.relative_to(directory).as_posix()
-        if stat.S_ISDIR(info.st_mode):
-            assert name in directories
-            continue
-        assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1
-        assert name in expected and name not in seen
-        seen[name] = sha(common.regular(path,8*common.MIB))
+    selected = directory.lstat()
+    mount = mount_id(directory, selected)
+    for current, children, files in os.walk(directory, followlinks=False):
+        parent = Path(current)
+        for child in children:
+            path = parent / child
+            info = path.lstat()
+            assert stat.S_ISDIR(info.st_mode) and path.relative_to(directory).as_posix() in directories
+            assert mount_id(path, info) == mount
+        for child in files:
+            path = parent / child
+            info = path.lstat()
+            name = path.relative_to(directory).as_posix()
+            assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            assert name in expected and name not in seen and mount_id(path, info) == mount
+            seen[name] = sha(common.regular(path,8*common.MIB))
     assert seen == expected
+    current = directory.lstat()
+    assert (current.st_dev, current.st_ino) == (selected.st_dev, selected.st_ino)
+    assert mount_id(directory, current) == mount
     return dict(files=len(seen),sha256=sha(json.dumps(seen,sort_keys=True).encode('ascii')))
 
 

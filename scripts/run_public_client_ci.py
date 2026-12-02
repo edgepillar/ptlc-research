@@ -19,6 +19,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from qualification.mount_boundary import mount_id
 from scripts import run_offline_ci_profile as profile
 from scripts import run_offline_shards as supervisor
 from scripts import select_public_client_ci as policy
@@ -112,16 +113,18 @@ def emit(label, value):
     print(PREFIX + label + '=' + json.dumps(value, sort_keys=True), flush=True)
 
 
-def workspace_size(root, identity):
+def workspace_size(root, identity, *, expected_mount=None):
     """Charge declared links without following them or accepting new aliases."""
     info = root.lstat()
     require((info.st_dev, info.st_ino) == identity and stat.S_ISDIR(info.st_mode))
+    mount = mount_id(root, info)
+    require(expected_mount is None or mount == expected_mount)
     total = count = 0
     for current, directories, files in os.walk(root, followlinks=False):
         for name in list(directories) + files:
             path = Path(current) / name
             info = path.lstat()
-            require(info.st_uid == os.getuid() and info.st_dev == identity[0])
+            require(info.st_uid == os.getuid() and mount_id(path, info) == mount)
             count += 1
             if stat.S_ISLNK(info.st_mode):
                 if not path.is_relative_to(root / 'fixtures'):
@@ -130,10 +133,10 @@ def workspace_size(root, identity):
                     target = path.parent / PINNED_README_TARGET
                     parent_info = target.parent.lstat()
                     require(stat.S_ISDIR(parent_info.st_mode) and parent_info.st_uid == os.getuid()
-                        and parent_info.st_dev == identity[0])
+                        and mount_id(target.parent, parent_info) == mount)
                     target_info = target.lstat()
                     require(stat.S_ISREG(target_info.st_mode) and target_info.st_uid == os.getuid()
-                        and target_info.st_dev == identity[0])
+                        and mount_id(target, target_info) == mount)
                 if name in directories:
                     directories.remove(name)
                 total += info.st_size
@@ -142,6 +145,9 @@ def workspace_size(root, identity):
             else:
                 require(stat.S_ISDIR(info.st_mode))
             require(count <= 32768 and total <= MAX_WORKSPACE)
+    info = root.lstat()
+    require((info.st_dev, info.st_ino) == identity and stat.S_ISDIR(info.st_mode)
+        and mount_id(root, info) == mount)
     return total
 
 
@@ -149,7 +155,10 @@ class WorkspaceGuard:
     """Sample at bounded intervals; one second of instability refuses work."""
     def __init__(self, root):
         self.root = root
-        self.identity = root.stat().st_dev, root.stat().st_ino
+        info = root.lstat()
+        require(stat.S_ISDIR(info.st_mode))
+        self.identity = info.st_dev, info.st_ino
+        self.mount = mount_id(root, info)
         self.unstable_since = None
         self.next_sample = 0
         self.peak = 0
@@ -161,7 +170,7 @@ class WorkspaceGuard:
             return False
         self.next_sample = now + .25
         try:
-            total = workspace_size(self.root, self.identity)
+            total = workspace_size(self.root, self.identity, expected_mount=self.mount)
             self.peak = max(self.peak, total)
             self.unstable_since = None
             return shutil.disk_usage(self.root).free < 10 * 1024**3 + MAX_WORKSPACE - total

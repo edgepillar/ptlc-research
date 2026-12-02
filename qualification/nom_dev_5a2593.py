@@ -15,7 +15,7 @@ PROFILES = ('all',)
 MAX_TOTAL = legacy.MAX_TOTAL + reclaim.MAX_STDOUT + reclaim.MAX_STDERR
 TRANSPORT_PINS = {
     'scripts/prepare_nom_5cb.py':'4dce6b27300a6eaa56d4412ca5336e9d617a574f747c2c33724be145850132bd',
-    'scripts/qualify_nom_5cb_native.py':'39aa50206a89594c884fe1745ce99465a8dc34b2734cccf0d2e81f5b7eb7e4d1',
+    'scripts/qualify_nom_5cb_native.py':'2473cf054c77310b88da134a36d3ec4403a264b4dae0e49bc5ff93965be31e72',
     'scripts/nom_5cb_command.py':'22a8d66c57622c83f754a77881d1d817bf4e48b0e25ef83de3d1b8295fbb9cc0',
     'scripts/check_nom_5cb_evidence.py':'b0d12c627aafbb04ece36622770d4bcd622df8e588d0037f0d016c63982c74e7',
 }
@@ -50,6 +50,7 @@ TRANSPORT_EDITS = {
     ),
 }
 OWN_INPUTS = {
+    'qualification/mount_boundary.py',
     'qualification/nom_dev_5a2593.py','tests/test_nom_dev_5a2593.py',
     legacy.MANIFEST,reclaim.MANIFEST,
 } | {name.replace('5cb','5a2593') for name in TRANSPORT_PINS}

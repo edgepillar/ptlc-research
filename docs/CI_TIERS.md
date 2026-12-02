@@ -79,6 +79,10 @@ workspace has a 512 MiB sampled limit and bounded command/stream budgets. These
 are not an OS quota, a hardware-failure guarantee or cleanup permission. Local
 qualification must use the existing owned-storage lifecycle. Failures and
 missing originals remain failed/unknown and are not repaired into passing data.
+On Linux the sampler checks mount IDs from opened descriptors. This admits
+OverlayFS files whose reported device differs from their directory and refuses
+entries from a different mount. It also checks the workspace root identity at
+the start and end of a scan.
 The selected Rust context uses two build workers with incremental output and
 debug information disabled. This changes build storage, not assertion policy.
 Compiler setup and dependency transport are outside the offline execution
