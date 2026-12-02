@@ -107,12 +107,6 @@ Then build and run without dependency network access:
 cargo test --locked --offline --manifest-path qualification/Cargo.toml
 ```
 
-The standalone process tests use Cargo's binary-target path for the checker.
-In this crate the process tests use the qualification output target to find the
-built checker example in the same profile. This works with separate target and
-intermediate build directories. When selecting only the integration test, build
-the checker example with the same Cargo profile and target first.
-
 The official verification corpus is read from `tests/fixtures/bip340_public_vectors.json` in the parent repository. Run within the complete checkout so that fixture remains available.
 
 ## Validation history

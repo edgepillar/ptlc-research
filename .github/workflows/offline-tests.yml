@@ -452,7 +452,7 @@ jobs:
           PY
           }
           probe original
-          mount --bind "$root/lower/leaf" "$root/merged/foreign"
+          mount --bind "$root/merged/leaf" "$root/merged/foreign"
           probe foreign
           SH
       - name: Prepare the locked Cargo 1.100 process-test inputs

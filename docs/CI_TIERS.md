@@ -61,6 +61,11 @@ process-test targets on Cargo 1.100.0 with distinct target and intermediate
 directories. Main requires its own full run and original evidence. A skipped job
 supplies no runtime evidence.
 
+The standalone process tests use Cargo's binary-target path for the checker.
+The qualification crate uses its output target to find the compiled checker
+example in the same profile. When selecting only the integration test, first
+build that example with the same Cargo profile and target.
+
 The fast job runs the complete selected Python client/scope tests, the small
 package's actual public Rust library/process tests, Rust formatting and complete
 index/worktree privacy checks. Cargo uses the existing locked three-dependency
