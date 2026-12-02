@@ -218,6 +218,7 @@ class NomRecovery:
                     instance._verify_claim(leg, bytes.fromhex(encoded))
                 if instance._state["remote_short_hex"]:
                     instance._verify_claim("short", bytes.fromhex(instance._state["remote_short_hex"]))
+                instance._verify_prepared_long()
             return instance
         except RecoveryError:
             instance.close(); raise
@@ -277,16 +278,19 @@ class NomRecovery:
     def _original(self, leg, state):
         return state["originals"].get(leg, state["remote_short_hex"] if leg == "short" else "")
 
-    def _validate_observation(self, proof, state):
+    def _validate_observation(self, proof, state, *, original_short=None):
         fields(proof, ("schema", "terms_digest_hex", "chain_id", "genesis_hash_hex", "leg", "kind", "entry_digest_hex",
                        "transaction_hash_hex", "send_timestamp", "send_momentum_hash_hex", "receive_timestamp", "receive_momentum_hash_hex"))
         leg, kind = proof["leg"], proof["kind"]
-        if leg not in ("long", "short") or kind not in ("funded", "unseen", "send-confirmed", "unlock-confirmed", "reorged"):
+        if leg not in ("long", "short") or kind not in (
+                "funded", "unseen", "send-confirmed", "unlock-confirmed", "receive-rejected", "reorged"):
             raise RecoveryError("unsupported reference observation")
         expected = observation(self.terms, leg, kind, **{key: proof[key] for key in (
             "transaction_hash_hex", "send_timestamp", "send_momentum_hash_hex", "receive_timestamp", "receive_momentum_hash_hex")})
         if proof != expected: raise RecoveryError("observation does not match the frozen network and entry")
         original = self._original(leg, state)
+        if not original and leg == "short" and original_short is not None:
+            original = original_short.hex()
         if kind == "funded":
             if any(proof[key] != default for key, default in (("transaction_hash_hex", ""), ("send_timestamp", "0"),
                     ("send_momentum_hash_hex", ""), ("receive_timestamp", "0"), ("receive_momentum_hash_hex", ""))):
@@ -294,20 +298,24 @@ class NomRecovery:
         else:
             if not original or proof["transaction_hash_hex"] != synthetic_transaction_hash(bytes.fromhex(original)):
                 raise RecoveryError("observation does not refer to the exact original")
-            if kind in ("send-confirmed", "unlock-confirmed"):
+            if kind in ("send-confirmed", "unlock-confirmed", "receive-rejected"):
                 timestamp = decimal(proof["send_timestamp"], 63, positive=True)
                 fixed_hex(proof["send_momentum_hash_hex"], 32)
-                if timestamp >= int(self.terms[leg]["expires_at"]):
+                if kind != "receive-rejected" and timestamp >= int(self.terms[leg]["expires_at"]):
                     raise RecoveryError("claim send confirmation misses the expiry boundary")
                 prior = state["confirmations"].get(leg)
                 if prior and any(prior[key] != proof[key] for key in ("send_timestamp", "send_momentum_hash_hex")):
                     raise RecoveryError("original send confirmation requires explicit reorg reconciliation")
             elif proof["send_timestamp"] != "0" or proof["send_momentum_hash_hex"] != "":
                 raise RecoveryError("unknown observation asserts a confirmation")
-            if kind == "unlock-confirmed":
+            if kind in ("unlock-confirmed", "receive-rejected"):
                 received = decimal(proof["receive_timestamp"], 63, positive=True)
                 fixed_hex(proof["receive_momentum_hash_hex"], 32)
                 if received < int(proof["send_timestamp"]): raise RecoveryError("receive precedes send confirmation")
+                phase = state["phases"].get(leg)
+                if ((kind == "receive-rejected" and phase == "UNLOCK_CONFIRMED")
+                        or (kind == "unlock-confirmed" and phase == "RECEIVE_REJECTED")):
+                    raise RecoveryError("conflicting contract outcomes require explicit reorg reconciliation")
             elif proof["receive_timestamp"] != "0" or proof["receive_momentum_hash_hex"] != "":
                 raise RecoveryError("observation does not establish contract execution")
         return leg, kind
@@ -328,13 +336,15 @@ class NomRecovery:
             else:
                 prior_phase = state["phases"].get(leg)
                 phase = {"unseen": "OUTCOME_UNKNOWN", "reorged": "OUTCOME_UNKNOWN",
-                         "send-confirmed": "SEND_CONFIRMED", "unlock-confirmed": "UNLOCK_CONFIRMED"}[result]
-                if not ((result == "unseen" and prior_phase in ("SEND_CONFIRMED", "UNLOCK_CONFIRMED"))
-                        or (result == "send-confirmed" and prior_phase == "UNLOCK_CONFIRMED")):
+                         "send-confirmed": "SEND_CONFIRMED", "unlock-confirmed": "UNLOCK_CONFIRMED",
+                         "receive-rejected": "RECEIVE_REJECTED"}[result]
+                confirmed = prior_phase in ("UNLOCK_CONFIRMED", "RECEIVE_REJECTED")
+                if not ((result == "unseen" and (confirmed or prior_phase == "SEND_CONFIRMED"))
+                        or (result == "send-confirmed" and confirmed)):
                     state["phases"][leg] = phase
                 if result == "reorged":
                     state["funded"][leg] = False; state["confirmations"].pop(leg, None)
-                elif result in ("send-confirmed", "unlock-confirmed"):
+                elif result in ("send-confirmed", "unlock-confirmed", "receive-rejected"):
                     state["confirmations"][leg] = {key: event["proof"][key] for key in ("send_timestamp", "send_momentum_hash_hex")}
             state["observations"].append(copy.deepcopy(event["proof"]))
         elif kind in ("original", "remote-short"):
@@ -351,16 +361,36 @@ class NomRecovery:
                 if leg == "long" and claim_signature(self.terms, leg, wire) != state["recovered_long_hex"]:
                     raise RecoveryError("long completion has no retained recovery")
                 state["originals"][leg] = event["wire_hex"]; state["phases"][leg] = "ORIGINAL_RETAINED"
-        elif kind == "recovery-admitted":
+        elif kind in ("recovery-admitted", "early-recovery-admitted"):
             fields(event, ("kind",))
-            if (self.role != "bob" or not state["remote_short_hex"] or state["phases"].get("short") != "UNLOCK_CONFIRMED"
+            early = kind == "early-recovery-admitted"
+            phases = ("SEND_CONFIRMED", "RECEIVE_REJECTED") if early else ("UNLOCK_CONFIRMED",)
+            if (self.role != "bob" or not state["remote_short_hex"] or state["phases"].get("short") not in phases
+                    or state.get("early_recovery_pending") or state.get("prepared_long_hex")
                     or not state["funded"].get("long") or state["recovery_count"] >= MAX_RECOVERIES):
                 raise RecoveryError("long recovery is not admitted")
             state["recovery_count"] += 1
+            if early:
+                if state["recovered_long_hex"]: raise RecoveryError("long recovery is already complete")
+                state["early_recovery_pending"] = True
+        elif kind == "early-recovered":
+            fields(event, ("kind", "signature_hex")); fixed_hex(event["signature_hex"], 64)
+            if (not state.get("early_recovery_pending") or state["phases"].get("short") not in
+                    ("SEND_CONFIRMED", "RECEIVE_REJECTED") or not state["funded"].get("long")):
+                raise RecoveryError("early recovery result has no current admission")
+            state["prepared_long_hex"] = event["signature_hex"]
+            state.pop("early_recovery_pending")
         elif kind == "recovered":
             fields(event, ("kind", "signature_hex")); fixed_hex(event["signature_hex"], 64)
-            if self.role != "bob" or state["recovery_count"] == 0 or state["recovered_long_hex"]:
+            if (self.role != "bob" or state["recovery_count"] == 0 or state["recovered_long_hex"]
+                    or state.get("early_recovery_pending")):
                 raise RecoveryError("long recovery result is already selected or unavailable")
+            prepared = state.get("prepared_long_hex")
+            if prepared:
+                if (event["signature_hex"] != prepared or state["phases"].get("short") != "UNLOCK_CONFIRMED"
+                        or not state["funded"].get("long")):
+                    raise RecoveryError("prepared long recovery requires successful short execution")
+                state.pop("prepared_long_hex")
             state["recovered_long_hex"] = event["signature_hex"]
         elif kind == "attempt":
             fields(event, ("kind", "leg")); leg = event["leg"]
@@ -402,17 +432,35 @@ class NomRecovery:
             raise RecoveryError("claim does not complete the retained adaptor signature")
         return signature
 
+    def _verify_prepared_long(self):
+        prepared = self._state.get("prepared_long_hex")
+        if prepared and self._verifier.verify_claim("long", prepared) is not True:
+            raise RecoveryError("prepared long completion verification failed")
+
     def status(self):
         self._check()
-        return copy.deepcopy(self._state)
+        selected = copy.deepcopy(self._state)
+        if selected.pop("prepared_long_hex", None):
+            selected["long_recovery_prepared"] = True
+        return selected
 
     def record_observation(self, proof):
         self._check(); self._validate_observation(proof, self._state)
         if self._observer(copy.deepcopy(proof)) is not True:
             raise RecoveryError("independent reference observation refused")
+        self._retain_observation(proof)
+
+    def _retain_observation(self, proof):
         prior = next((item for item in reversed(self._state["observations"]) if item["leg"] == proof["leg"]), None)
         if prior == proof: return
         self._append({"kind": "observation", "proof": copy.deepcopy(proof)})
+
+    def _check_observation_snapshot(self, selected, *, original_short=None):
+        self._validate_observation(selected, self._state, original_short=original_short)
+        examined = copy.deepcopy(selected)
+        if self._observer(examined) is not True or canonical(examined) != canonical(selected):
+            raise RecoveryError("independent reference observation refused")
+        self._check()
 
     def retain_original(self, leg, wire):
         self._check(); self._verify_claim(leg, wire)
@@ -425,26 +473,81 @@ class NomRecovery:
 
     def prepare_attempt(self, leg):
         """Persist unknown outcome and disclosure intent before returning original bytes."""
+        self._check()
+        if leg == "long":
+            self._require_short_execution()
         self._append({"kind": "attempt", "leg": leg})
         return bytes.fromhex(self._state["originals"][leg])
+
+    def _require_short_execution(self):
+        if self._state["phases"].get("short") != "UNLOCK_CONFIRMED":
+            raise RecoveryError("long disclosure requires successful short execution")
+        expiry = int(self._terms["long"]["expires_at"])
+        for proof in reversed(self._state["observations"]):
+            if proof["leg"] != "short":
+                continue
+            if proof["kind"] == "reorged":
+                break
+            if proof["kind"] == "unlock-confirmed" and int(proof["receive_timestamp"]) >= expiry:
+                raise RecoveryError("the observed receive reaches the long expiry")
+
+    def prepare_long_recovery(self, original_short, proof):
+        """Retain an observer-verified witness and keep its derivative private."""
+        self._check()
+        if (self.role != "bob" or type(proof) is not dict or proof.get("leg") != "short"
+                or proof.get("kind") not in ("send-confirmed", "receive-rejected")):
+            raise RecoveryError("short witness observation required")
+        selected = decode(canonical(proof))
+        signature = self._verify_claim("short", original_short)
+        retained = self._state["remote_short_hex"]
+        if retained and retained != original_short.hex():
+            raise RecoveryError("remote original replacement is forbidden")
+        self._check_observation_snapshot(selected, original_short=original_short)
+        if self._state["remote_short_hex"] and self._state["remote_short_hex"] != original_short.hex():
+            raise RecoveryError("remote original replacement is forbidden")
+        if not self._state["remote_short_hex"]:
+            self._append({"kind": "remote-short", "leg": "short", "wire_hex": original_short.hex()})
+        self._retain_observation(selected)
+        if self._state["recovered_long_hex"] or self._state.get("prepared_long_hex"):
+            return
+        if self._state.get("early_recovery_pending"):
+            raise Quarantined("previous early recovery remains unknown")
+        self._append({"kind": "early-recovery-admitted"})
+        recovered = self._recover_long_signature(signature)
+        self._append({"kind": "early-recovered", "signature_hex": recovered})
+
+    def _recover_long_signature(self, short_signature):
+        # The verifier returns only a public completion, never the extracted scalar.
+        recovered = self._verifier.recover_long(short_signature)
+        if self._verifier.verify_claim("long", recovered) is not True:
+            raise RecoveryError("recovered long completion verification failed")
+        return recovered
 
     def recover_long(self, original_short, proof):
         """Bob retains original short evidence before public-only adaptor recovery."""
         self._check()
         if self.role != "bob": raise RecoveryError("long recovery belongs to bob")
+        proof = decode(canonical(proof))
+        if (type(proof) is dict and proof.get("leg") == "short"
+                and proof.get("kind") in ("send-confirmed", "receive-rejected")):
+            self.prepare_long_recovery(original_short, proof)
+            raise RecoveryError("short execution is required to return the long original")
         signature = self._verify_claim("short", original_short)
         retained = self._state["remote_short_hex"]
         if retained and retained != original_short.hex(): raise RecoveryError("remote original replacement is forbidden")
         if not retained: self._append({"kind": "remote-short", "leg": "short", "wire_hex": original_short.hex()})
         if type(proof) is not dict or proof.get("kind") != "unlock-confirmed" or proof.get("leg") != "short":
-            raise RecoveryError("send acknowledgement alone cannot authorize recovery")
-        self.record_observation(proof)
+            raise RecoveryError("successful short execution required")
+        self._check_observation_snapshot(proof)
+        self._retain_observation(proof)
+        self._require_short_execution()
         if not self._state["recovered_long_hex"]:
-            self._append({"kind": "recovery-admitted"})
-            recovered = self._verifier.recover_long(signature)
-            # The verifier returns only a public completion, never the extracted scalar.
-            if self._verifier.verify_claim("long", recovered) is not True:
-                raise RecoveryError("recovered long completion verification failed")
+            if self._state.get("early_recovery_pending"):
+                raise Quarantined("previous early recovery remains unknown")
+            recovered = self._state.get("prepared_long_hex")
+            if not recovered:
+                self._append({"kind": "recovery-admitted"})
+                recovered = self._recover_long_signature(signature)
             self._append({"kind": "recovered", "signature_hex": recovered})
         wire = synthetic_claim(self.terms, "long", self._state["recovered_long_hex"])
         self.retain_original("long", wire)

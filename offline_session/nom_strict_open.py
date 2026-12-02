@@ -61,6 +61,7 @@ class StrictNomRecovery(NomRecovery):
                 instance._verify_claim(leg, bytes.fromhex(encoded))
             if instance._state["remote_short_hex"]:
                 instance._verify_claim("short", bytes.fromhex(instance._state["remote_short_hex"]))
+            instance._verify_prepared_long()
             retained = instance._state["recovered_long_hex"]
             # A public completion is checked directly; no envelope is invented.
             if retained and instance._verifier.verify_claim("long", retained) is not True:
@@ -82,4 +83,5 @@ class StrictNomRecovery(NomRecovery):
     record_observation = _read_only
     retain_original = _read_only
     prepare_attempt = _read_only
+    prepare_long_recovery = _read_only
     recover_long = _read_only

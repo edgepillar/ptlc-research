@@ -244,8 +244,8 @@ node policy, not a peer's assertion or a parsed offline file.
 | 4 | Bob funds the short Create only after step 3 and a current long-entry check | Exact short signed send, result uncertainty, successful Create and complete live short-entry binding; Alice checks both current entries |
 | 5 | Bob derives and releases the short pre-signature; Alice verifies it | Both retained pre-signatures and staged commitments; failure permits only waiting for the applicable authorized refund |
 | 6 | Alice checks the complete disclosure predicate, adapts the short pre-signature and prepares its direct Unlock | Exact completion and signed account candidate retained; durable possible-disclosure and UNKNOWN outcome before any witness-bearing bytes leave the owner |
-| 7 | Alice sends the retained short candidate; Bob observes its exact witness and successful short contract execution under the observation policy | Separate send, execution and payout records; retained pre-signature/completion pair; extraction checked with `tG = T`; no replacement of missing bytes |
-| 8 | Bob adapts the retained long pre-signature, verifies it and prepares/sends the long Unlock before its send-confirmation deadline | Exact long completion/candidate and UNKNOWN before handoff, then separate send/execution/payout records |
+| 7 | Alice sends the retained short candidate and Bob observes its exact witness under the observation policy | Retain the pre-signature and completion even when the receive is pending or rejected. Check extraction with `tG = T` and start local long completion work. Record execution and payout separately. |
+| 8 | Bob establishes short settlement and the current long admission and timing predicates before sending the long Unlock | Exact long completion/candidate and UNKNOWN before handoff, then separate send/execution/payout records |
 | 9 | Each fixed recipient receives its exact payout on its own account | Confirmed recipient receive, expected token/amount credit, and duplicate-receive refusal; only then the corresponding received-balance outcome |
 | 10 | If a leg remains unconsumed at its refund boundary, its creator may follow the explicit reclaim path | Exact Reclaim send, successful execution, refund payout and creator receive; no assumption that entry absence proves refund or claim |
 
@@ -256,6 +256,17 @@ does not implement completion, extraction or an application secret owner.
 If Bob learns a valid completion before the client's success threshold,
 possible witness knowledge must still be retained; the observation rule cannot
 make that knowledge disappear.
+
+The synthetic file-journal reference can now retain an exact early short witness
+with an observer-approved send confirmation or rejected receive. It syncs the
+original, observation and recovery admission before calling the local verifier.
+The prepared long completion stays in the private journal until successful short
+execution. Status exposes preparation without exposing the held completion.
+A verified short receive at or after the long expiry blocks long disclosure.
+A missing completion after admission remains unknown and does not cause an
+automatic retry. An explicit reorg retains the witness and invalidates the
+disclosure decision. This path covers synthetic envelopes. Signed AccountBlock
+integration, current-chain admission and a measured time budget remain open.
 
 ## Observation, timing and outcomes
 

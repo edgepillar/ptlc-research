@@ -188,8 +188,11 @@ class NomRecoverySnapshotTests(unittest.TestCase):
         proof.update(kind="send-confirmed", receive_timestamp="0", receive_momentum_hash_hex="")
         with self.assertRaises(RecoveryError):
             store.recover_long(self.short, proof)
-        self.assertEqual(store.status()["recovery_count"], 0)
-        self.assertEqual(bytes.fromhex(store.status()["remote_short_hex"]), self.short)
+        status = store.status()
+        self.assertEqual(status["recovery_count"], 1)
+        self.assertTrue(status["long_recovery_prepared"])
+        self.assertEqual(status["recovered_long_hex"], "")
+        self.assertEqual(bytes.fromhex(status["remote_short_hex"]), self.short)
 
     def test_invalid_selected_context_never_reaches_the_observer(self):
         calls = []
