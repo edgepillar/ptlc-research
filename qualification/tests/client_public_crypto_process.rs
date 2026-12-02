@@ -18,7 +18,15 @@ fn root() -> PathBuf {
 }
 
 fn public_cli_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_ptlc-nom-public-crypto"))
+    if env!("CARGO_PKG_NAME") == "ptlc-nom-public-crypto" {
+        let executable = option_env!("CARGO_BIN_EXE_ptlc-nom-public-crypto")
+            .expect("Cargo must provide the standalone checker target");
+        return PathBuf::from(executable);
+    }
+    let output = option_env!("CARGO_BIN_EXE_ptlc-qualification-output")
+        .expect("Cargo must provide the qualification output target");
+    let example = format!("verify_client_presignature{}", std::env::consts::EXE_SUFFIX);
+    PathBuf::from(output).with_file_name("examples").join(example)
 }
 
 fn public_child(stdout: Stdio) -> Child {

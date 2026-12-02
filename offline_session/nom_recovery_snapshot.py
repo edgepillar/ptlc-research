@@ -6,7 +6,9 @@ retroactively validate old records. It supplies no signed-wire integration,
 anti-rollback authority, application signer or production recovery permission.
 """
 
-from .nom_recovery import NomRecovery, canonical, decode
+import copy
+
+from .nom_recovery import NomRecovery, RecoveryError, canonical, decode
 
 
 class SnapshotNomRecovery(NomRecovery):
@@ -19,6 +21,22 @@ class SnapshotNomRecovery(NomRecovery):
 
     def record_observation(self, proof):
         self._check()
-        selected = decode(canonical(proof))
-        self._check_observation_snapshot(selected)
-        self._retain_observation(selected)
+        selected = copy.deepcopy(proof)
+        self._validate_observation(selected, self._state)
+        wire = canonical(selected)
+        examined = decode(wire)
+        approved = self._observer(examined)
+        if canonical(examined) != wire:
+            raise RecoveryError("reference observation verifier changed its input")
+        if approved is not True:
+            raise RecoveryError("reference observation refused")
+        selected = decode(wire)
+        prior = next((item for item in reversed(self._state["observations"])
+                      if item["leg"] == selected["leg"]), None)
+        if prior == selected:
+            return
+        self._append({"kind": "observation", "proof": selected})
+
+    def recover_long(self, original_short, proof):
+        # Freeze before any foreign public-verifier callback, not just observe.
+        return super().recover_long(original_short, copy.deepcopy(proof))

@@ -177,7 +177,6 @@ class SignedNomRecoveryCandidate(SnapshotNomRecovery):
             self.terms, self.pair, state['signed_context'])[1])
         reference = proof['reference']
         leg, kind = self._validate_observation(reference, state)
-        _require(kind != 'receive-rejected')
         if kind == 'funded':
             # This is an explicit trusted entry claim; no signed funding bytes
             # or authenticated entry proof are inferred by this candidate.
@@ -313,5 +312,3 @@ class SignedNomRecoveryCandidate(SnapshotNomRecovery):
 
     def recover_long(self, *args, **kwargs):
         raise base.RecoveryError('select public completion recovery before supplying a signed original')
-
-    prepare_long_recovery = recover_long

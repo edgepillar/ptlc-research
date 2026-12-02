@@ -257,7 +257,8 @@ If Bob learns a valid completion before the client's success threshold,
 possible witness knowledge must still be retained; the observation rule cannot
 make that knowledge disappear.
 
-The synthetic file-journal reference can now retain an exact early short witness
+The maintained [synthetic file-journal reference](../reference_client/recovery.py)
+can retain an exact early short witness
 with an observer-approved send confirmation or rejected receive. It syncs the
 original, observation and recovery admission before calling the local verifier.
 The prepared long completion stays in the private journal until successful short
@@ -267,6 +268,8 @@ A missing completion after admission remains unknown and does not cause an
 automatic retry. An explicit reorg retains the witness and invalidates the
 disclosure decision. This path covers synthetic envelopes. Signed AccountBlock
 integration, current-chain admission and a measured time budget remain open.
+Existing frozen readers retain their historical entry points. Reopen a journal
+containing early recovery records through `reference_client.recovery.NomRecovery`.
 
 ## Observation, timing and outcomes
 
