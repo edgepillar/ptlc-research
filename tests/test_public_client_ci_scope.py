@@ -122,10 +122,15 @@ class PublicClientScopePolicyTests(unittest.TestCase):
 
     def test_full_native_recipe_remains_exact_after_declared_tier_projection(self):
         prefix, blocks = workflow_blocks()
-        selected = {'ci_scope', 'public_client_fast', 'ci_acceptance'}
-        self.assertEqual(len(blocks), 12)
+        selected = {'ci_scope', 'public_client_fast', 'ci_acceptance', 'native-portability'}
+        self.assertEqual(len(blocks), 13)
         guards = ("    needs: ci_scope\n"
             "    if: ${{ !cancelled() && (needs.ci_scope.result != 'success' || needs.ci_scope.outputs.mode != 'public-client') }}\n")
+        checkout_ref = '          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n'
+        bound_in_v1 = {'nom-anchor-sqlite', 'nom-worker-profile', 'go-compatibility',
+                       'macho-object-prefix', 'pr138-compatibility'}
+        self.assertIn(guards, blocks['native-portability'])
+        self.assertIn(checkout_ref, blocks['native-portability'])
         original = prefix + 'jobs:\n'
         for name, body in blocks.items():
             if name in selected:
@@ -141,6 +146,10 @@ class PublicClientScopePolicyTests(unittest.TestCase):
                 self.assertIn('os: macos-latest\n', blocks['nom-anchor-sqlite'])
                 self.assertIn('      fail-fast: false\n', body)
                 body = body.replace(admission, '    needs: ci_scope\n', 1)
+            if name in bound_in_v1:
+                checkout = '          persist-credentials: false\n'
+                self.assertEqual(body.count(checkout + checkout_ref), 1)
+                body = body.replace(checkout + checkout_ref, checkout, 1)
             self.assertEqual(body.count(guards), 1)
             original += body.replace(guards, '')
         # One separator newline precedes the newly appended acceptance job.
@@ -155,24 +164,25 @@ class PublicClientScopePolicyTests(unittest.TestCase):
         block = workflow_blocks()[1]['ci_acceptance']
         code = block.split("          python3 -B - <<'PYCODE'\n", 1)[1].split('          PYCODE\n', 1)[0]
         code = '\n'.join(line[10:] for line in code.splitlines())
-        legacy = {'nom-anchor-sqlite', 'offline-tests', 'adaptor-qualification', 'nom-worker-profile',
+        full_groups = {'nom-anchor-sqlite', 'offline-tests', 'native-portability', 'adaptor-qualification', 'nom-worker-profile',
             'go-compatibility', 'macho-object-prefix', 'pr138-compatibility', 'nom-wire-core', 'nom-current-core'}
         def execute(values):
             return subprocess.run([sys.executable, '-I', '-B', '-c', code],
                 env=dict(os.environ, PTLC_CI_NEEDS=json.dumps(values)), capture_output=True, timeout=10)
         for mode in ('full', 'public-client'):
-            selected = {name:dict(result='success' if mode == 'full' else 'skipped') for name in legacy}
+            selected = {name:dict(result='success' if mode == 'full' else 'skipped') for name in full_groups}
             selected.update(ci_scope=dict(result='success', outputs=dict(mode=mode)),
                 public_client_fast=dict(result='skipped' if mode == 'full' else 'success'))
             result = execute(selected)
             self.assertEqual(result.returncode, 0)
             value = json.loads(result.stdout.split(b'=', 1)[1])
-            self.assertEqual(value['full_runtime_jobs'], 'PASSED_14' if mode == 'full' else 'NOT_EXECUTED')
+            self.assertEqual(value['full_runtime_jobs'], 'PASSED_15' if mode == 'full' else 'NOT_EXECUTED')
             failures = [lambda value: value.pop('go-compatibility'),
                 lambda value: value['ci_scope'].update(result='failure'),
                 lambda value: value['ci_scope']['outputs'].update(mode='unknown'),
                 lambda value: value['public_client_fast'].update(result='cancelled'),
                 lambda value: value['nom-anchor-sqlite'].update(result='cancelled'),
+                lambda value: value['native-portability'].update(result='skipped' if mode == 'full' else 'success'),
                 lambda value: value['macho-object-prefix'].update(result='failure'),
                 lambda value: value['nom-current-core'].update(result='failure')]
             for mutate in failures:

@@ -39,7 +39,8 @@ verification scope; it is not a protocol, code-review or release approval.
 
 ## Actual execution and acceptance
 
-The full tier expands to 17 actual jobs, including 14 runtime jobs. A skipped
+The v1 candidate adds one Linux portability job to the recorded baseline. The
+full tier now expands to 18 actual jobs, including 15 runtime jobs. A skipped
 matrix definition must not be counted as executed matrix members: GitHub
 [evaluates job conditions before matrix expansion](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
 The fast tier needs its own exact job metadata and explicit nonexecution checks;
@@ -48,14 +49,17 @@ The table describes selected workload and required outcomes:
 
 | Selection | Scope control | Public-client job | Full-tier runtime workload | Final acceptance |
 | --- | --- | --- | --- | --- |
-| `full` | Successful | Not executed | All 14 must succeed | Successful |
-| `public-client` | Successful, source range established | Must succeed | All 14 not executed | Successful |
+| `full` | Successful | Not executed | All 15 must succeed | Successful |
+| `public-client` | Successful, source range established | Must succeed | All 15 not executed | Successful |
 | Unknown or failed selector | Not accepted | Not selected | Full fallback eligible | Failed |
 
-The existing 14-job native recipe is preserved byte-for-byte after removing the
-declared selection guards and three new jobs. Main never acquires fast-tier
-qualification from a previous PR. Its own full run and original evidence remain
-required for main acceptance. A skipped job supplies no runtime evidence.
+The earlier 14-job recipe remains source-checkable after projecting out the
+declared selection, prerequisite and exact-checkout additions. The v1 portability
+job checks a real mixed-device OverlayFS mount and a foreign bind mount within a
+private Linux mount namespace. It also builds and runs both locked public checker
+process-test targets on Cargo 1.100.0 with distinct target and intermediate
+directories. Main requires its own full run and original evidence. A skipped job
+supplies no runtime evidence.
 
 The fast job runs the complete selected Python client/scope tests, the small
 package's actual public Rust library/process tests, Rust formatting and complete

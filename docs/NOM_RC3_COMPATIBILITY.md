@@ -12,7 +12,7 @@ The Go executable and its version are separate execution evidence.
 | Candidate ref and selected PTLC source behavior | Checked at the immutable revision |
 | ABI selector derivation | Six SHA3-256 selectors independently recomputed |
 | Upstream Go package execution and original CI log | 45 package passes observed at the selected revision |
-| Independent reference-corpus execution against RC3 | NOT RUN |
+| Independent reference-corpus execution against RC3 | PASS for the selected native corpus on macOS ARM64 |
 | Live activation, settlement, signer and client recovery | NOT ESTABLISHED |
 | Application and core release readiness | NO-GO |
 
@@ -65,7 +65,7 @@ reads the contract frontier through `embedded.ptlc.getById` and
 transition occurred. A recovery observer needs the bound send, receive and
 payout evidence separately.
 
-## Upstream execution and open acceptance
+## Upstream and independent execution
 
 The [upstream release-branch push run](https://github.com/zenon-network/go-zenon/actions/runs/45995819459/attempts/1)
 selects this exact commit. Its [Test job](https://github.com/zenon-network/go-zenon/actions/runs/45995819459/job/140494877224)
@@ -77,12 +77,23 @@ implementation, embedded, embedded tests, mock and embedded RPC. This is
 upstream package evidence with no individual-case trace or independent
 comparison to the reference corpus.
 
-Run the selected reference-corpus vectors against the exact candidate with
-an explicitly pinned toolchain and offline dependencies. Retain the original
-Go test JSON and actual exit/completeness record. Check method and message
-vectors, invalid encoding refusal, fixed recipient and expiry transitions,
-delayed receive and same-terms reclaim as distinct cases. A final release
-revision requires its own comparison and execution record. Research tests never
-establish the configured
+The independent macOS ARM64 run used Go 1.27.4 and checked all 682 source file
+blobs against tree `6e76b81ca56a1fca3c5de172319681bc371801c9` before and after
+testing. It used the existing research [corpus driver](../compatibility/core_overlay_test.go.txt)
+from `d077a5539abf117a5a945ece26ad637d80b7d998` as a Go test overlay, with
+readonly module metadata and an offline module file proxy. The overlay exercised
+48 unlock messages, 26 witness vectors, 15 destination cases and two synthetic
+NoM signature completions. The selected upstream tests checked unlock and reclaim
+message vectors, the pre-reclaim-lock ABI and delayed receive. Go reported three
+passing packages, five passing top-level tests and 24 passing subtests with zero
+skips. The complete 42,760-byte original Go test JSON had exit 0 and SHA-256
+`eef886ebe1b1baa261520831e8e47ac764ca79506d747acfe33b9f1f6b77d813`.
+Vet was disabled for the synthetic overlay path.
+
+This selection covers message binding, witness and destination admission, and
+the selected delayed-receive transition. Broader reclaim VM, wallet integration
+and independent protocol review remain separate. A final release revision
+requires its own comparison and execution record. Research tests never establish the
+configured
 [spork](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/common/types/spork.go#L9-L10)
 as active on a live network.

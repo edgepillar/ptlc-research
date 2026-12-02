@@ -372,6 +372,111 @@ jobs:
       - name: Record isolated policy-store SQLite runtime
         run: python3 -B -m qualification.policy_effect_store
 
+  native-portability:
+    needs: ci_scope
+    if: ${{ !cancelled() && (needs.ci_scope.result != 'success' || needs.ci_scope.outputs.mode != 'public-client') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Admit the portability workspace at the selected revision
+        id: workspace_admission
+        env:
+          PTLC_EXPECT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test "$(git rev-parse HEAD)" = "$PTLC_EXPECT_HEAD"
+          python3 -B - <<'PY'
+          import os, shutil
+          if shutil.disk_usage(os.environ['RUNNER_TEMP']).free < 12 * 1024**3:
+              raise SystemExit('portability workspace admission refused')
+          PY
+          scratch="$(mktemp -d "$RUNNER_TEMP/ptlc-native-portability.XXXXXX")"
+          printf 'PTLC_PORTABILITY_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
+          printf 'CARGO_HOME=%s/cargo-home\nRUSTUP_HOME=%s/rustup-home\n' "$scratch" "$scratch" >> "$GITHUB_ENV"
+      - name: Qualify mixed-device OverlayFS and refuse an injected mount
+        shell: bash
+        run: |
+          set -eu
+          fixture="$PTLC_PORTABILITY_ROOT/overlay"
+          install -d -m 700 "$fixture/lower" "$fixture/upper" "$fixture/work" "$fixture/merged"
+          sudo -n unshare --mount --propagation private bash -s -- \
+            "$fixture" "$GITHUB_WORKSPACE" "$(id -un)" "$(id -u)" "$(id -g)" "$(command -v python3)" <<'SH'
+          set -eu
+          root=$1
+          repo=$2
+          account=$3
+          uid=$4
+          gid=$5
+          python=$6
+          mount -t tmpfs -o "mode=0700,uid=$uid,gid=$gid,size=1m" tmpfs "$root/lower"
+          printf a > "$root/lower/leaf"
+          printf b > "$root/lower/foreign"
+          chown "$uid:$gid" "$root/lower/leaf" "$root/lower/foreign"
+          mount -t overlay overlay -o "lowerdir=$root/lower,upperdir=$root/upper,workdir=$root/work,xino=off,index=off" "$root/merged"
+          cd "$repo"
+          probe() {
+            runuser -u "$account" -- "$python" -B - "$root/merged" "$1" <<'PY'
+          from pathlib import Path
+          import sys
+          from qualification.mount_boundary import mount_id
+          from scripts.run_public_client_ci import workspace_size
+
+          root = Path(sys.argv[1])
+          root_info = root.lstat()
+          leaf = root / 'leaf'
+          leaf_info = leaf.lstat()
+          assert root_info.st_dev != leaf_info.st_dev
+          expected = mount_id(root, root_info)
+          assert mount_id(leaf, leaf_info) == expected
+          identity = (root_info.st_dev, root_info.st_ino)
+          if sys.argv[2] == 'original':
+              assert workspace_size(root, identity, expected_mount=expected) == 2
+              print('PASS: one OverlayFS mount with distinct device numbers')
+          else:
+              foreign = root / 'foreign'
+              foreign_info = foreign.lstat()
+              assert foreign_info.st_dev == leaf_info.st_dev
+              assert mount_id(foreign, foreign_info) != expected
+              try:
+                  workspace_size(root, identity, expected_mount=expected)
+              except ValueError:
+                  print('PASS: foreign bind mount refused despite matching device number')
+              else:
+                  raise SystemExit('foreign bind mount was admitted')
+          PY
+          }
+          probe original
+          mount --bind "$root/lower/leaf" "$root/merged/foreign"
+          probe foreign
+          SH
+      - name: Prepare the locked Cargo 1.100 process-test inputs
+        id: cargo_inputs
+        if: ${{ !cancelled() && steps.workspace_admission.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -eu
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 fetch --locked --manifest-path public_crypto/Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path qualification/Cargo.toml
+      - name: Run Cargo 1.100 process tests with distinct output and build directories
+        if: ${{ !cancelled() && steps.cargo_inputs.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -eu
+          export CARGO_TARGET_DIR="$PTLC_PORTABILITY_ROOT/target"
+          export CARGO_BUILD_BUILD_DIR="$PTLC_PORTABILITY_ROOT/build"
+          cargo +1.100.0 --version
+          cargo +1.100.0 test --locked --offline --manifest-path public_crypto/Cargo.toml --test client_public_crypto_process
+          cargo +1.100.0 build --locked --offline --manifest-path qualification/Cargo.toml --example verify_client_presignature
+          cargo +1.100.0 test --locked --offline --manifest-path qualification/Cargo.toml --test client_public_crypto_process
+          test -d "$CARGO_TARGET_DIR" && test -d "$CARGO_BUILD_BUILD_DIR"
+
   adaptor-qualification:
     needs: ci_scope
     if: ${{ !cancelled() && (needs.ci_scope.result != 'success' || needs.ci_scope.outputs.mode != 'public-client') }}
@@ -1552,7 +1657,7 @@ jobs:
 
   ci_acceptance:
     if: ${{ always() }}
-    needs: [ci_scope, public_client_fast, nom-anchor-sqlite, offline-tests, adaptor-qualification, nom-worker-profile, go-compatibility, macho-object-prefix, pr138-compatibility, nom-wire-core, nom-current-core]
+    needs: [ci_scope, public_client_fast, nom-anchor-sqlite, offline-tests, native-portability, adaptor-qualification, nom-worker-profile, go-compatibility, macho-object-prefix, pr138-compatibility, nom-wire-core, nom-current-core]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1565,17 +1670,17 @@ jobs:
           python3 -B - <<'PYCODE'
           import json, os
           data = json.loads(os.environ['PTLC_CI_NEEDS'])
-          legacy = {'nom-anchor-sqlite','offline-tests','adaptor-qualification','nom-worker-profile',
+          full_groups = {'nom-anchor-sqlite','offline-tests','native-portability','adaptor-qualification','nom-worker-profile',
               'go-compatibility','macho-object-prefix','pr138-compatibility','nom-wire-core','nom-current-core'}
-          assert set(data) == legacy | {'ci_scope','public_client_fast'}
+          assert set(data) == full_groups | {'ci_scope','public_client_fast'}
           assert data['ci_scope']['result'] == 'success'
           mode = data['ci_scope']['outputs']['mode']
           assert mode in ('full','public-client')
           expected = 'success' if mode == 'full' else 'skipped'
-          assert all(data[name]['result'] == expected for name in legacy)
+          assert all(data[name]['result'] == expected for name in full_groups)
           assert data['public_client_fast']['result'] == ('skipped' if mode == 'full' else 'success')
           print('PTLC_CI_TIER_ACCEPTANCE='+json.dumps(dict(mode=mode, outcome='PASS_SELECTED_TIER_ONLY',
-              full_runtime_jobs='PASSED_14' if mode == 'full' else 'NOT_EXECUTED',
+              full_runtime_jobs='PASSED_15' if mode == 'full' else 'NOT_EXECUTED',
               public_client_fast='NOT_EXECUTED' if mode == 'full' else 'PASSED_SELECTED_COMPONENT',
               application='NO-GO', core='NO-GO', independent_assessment='UNFILLED'), sort_keys=True))
           PYCODE

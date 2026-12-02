@@ -140,9 +140,8 @@ The [18db0ca source record](docs/NOM_DEV_18DB0CA.md) reconstructs 621 file
 records from the [54f6bad inventory](docs/NOM_DEV_54F6BAD.md) and a two-workflow
 delta. The [v1 release-candidate compatibility record](docs/NOM_RC3_COMPATIBILITY.md)
 selects the upstream 0.0.11-rc3 revision and records the source comparison,
-ABI selector check and upstream package tests. Independent corpus execution
-against RC3 is pending. The earlier qualified behavior and journal pin is
-`77ba9c7`.
+ABI selector check, upstream package tests and the selected independent native
+corpus result. The earlier qualified behavior and journal pin is `77ba9c7`.
 
 The [ab8ee8d upstream tracking corpus](docs/NOM_DEV_AB8EE8D.md) reconstructs
 574 source records. Its 39-entry delta identifies acknowledgement recency,
