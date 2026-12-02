@@ -18,24 +18,7 @@ fn root() -> PathBuf {
 }
 
 fn public_cli_path() -> PathBuf {
-    let current = std::env::current_exe().unwrap();
-    let target = current.parent().unwrap().parent().unwrap();
-    // Each context selects its own built executable from its target directory.
-    if env!("CARGO_PKG_NAME") == "ptlc-nom-public-crypto" {
-        let name = if cfg!(windows) {
-            "ptlc-nom-public-crypto.exe"
-        } else {
-            "ptlc-nom-public-crypto"
-        };
-        return target.join(name);
-    }
-    let directory = target.join("examples");
-    let name = if cfg!(windows) {
-        "verify_client_presignature.exe"
-    } else {
-        "verify_client_presignature"
-    };
-    directory.join(name)
+    PathBuf::from(env!("CARGO_BIN_EXE_ptlc-nom-public-crypto"))
 }
 
 fn public_child(stdout: Stdio) -> Child {
