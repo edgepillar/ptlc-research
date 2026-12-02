@@ -1,9 +1,26 @@
 # PTLC research v1 handoff
 
-Status: stabilization candidate. The v1 freeze requires complete offline
-regression, exact-head hosted CI and original artifact verification, separate
-main CI acceptance, and the selected RC3 native check. Record the released
-revision after these checks. Application and core remain **NO-GO**.
+The frozen **v1 security, threat-model and qualification reference** is commit
+[e6ee348c6520a2a0862e421347547dfeca346356](https://github.com/edgepillar/ptlc-research/tree/e6ee348c6520a2a0862e421347547dfeca346356).
+[PR #248](https://github.com/edgepillar/ptlc-research/pull/248) brought that
+revision to main. Application and core readiness remain **NO-GO**.
+
+## Freeze evidence
+
+- The PR event and the main push each passed 25 jobs, with the public-client
+  fast tier skipped by design. Each event ran four complete profiles of 4,742
+  cases across 249 modules. The acceptance checked 13 original artifact
+  archives and five original console archives for each event against its own
+  run, attempt and source. [PR full run](https://github.com/edgepillar/ptlc-research/actions/runs/46958512379/attempts/1).
+  [Main full run](https://github.com/edgepillar/ptlc-research/actions/runs/46977755685/attempts/1).
+- The separate main Go comparison runs passed at the same reference revision.
+  [008bdcd](https://github.com/edgepillar/ptlc-research/actions/runs/46977755689/attempts/1),
+  [ab8ee8d](https://github.com/edgepillar/ptlc-research/actions/runs/46977755741/attempts/1),
+  [18c048a](https://github.com/edgepillar/ptlc-research/actions/runs/46977755809/attempts/1) and
+  [821bdd2](https://github.com/edgepillar/ptlc-research/actions/runs/46977755677/attempts/1).
+- The selected go-zenon 0.0.11-rc3 revision passed the native macOS ARM64
+  reference corpus. The compatibility record pins the upstream revision,
+  source selection and original test report. [RC3 compatibility](docs/NOM_RC3_COMPATIBILITY.md).
 
 ## Reference repository
 
