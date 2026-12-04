@@ -61,6 +61,8 @@ and capture grants no action or operational recovery authority.
 
 ## Evidence and checks
 
+- [Reproduce the console devnet fixed-recipient account checks](docs/NOM_CONSOLE_RECIPIENT_ACCOUNTS.md).
+
 The recorded accepted baseline is
 [`e1c4945`](https://github.com/edgepillar/ptlc-research/tree/e1c49451d2ee63ce432243aae5ac09e87ce8612e).
 [PR #237](https://github.com/edgepillar/ptlc-research/pull/237) records complete
