@@ -97,3 +97,8 @@ requires its own comparison and execution record. Research tests never establish
 configured
 [spork](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/common/types/spork.go#L9-L10)
 as active on a live network.
+
+The [paired observation comparison](NOM_PAIRED_UPSTREAM_OBSERVATION.md)
+records a separately selected native pass for RC3 and the development
+revision. Its cases include the internal behavior behind an empty fresh-account
+pool listing.
