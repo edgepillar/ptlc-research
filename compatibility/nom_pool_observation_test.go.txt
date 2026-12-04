@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+// Original research overlay for the separately licensed go-zenon source.
+// See docs/NOM_PAIRED_UPSTREAM_OBSERVATION.md and the upstream GPL-3.0 license.
+
 package chain
 
 import (

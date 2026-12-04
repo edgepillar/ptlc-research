@@ -9,7 +9,7 @@ use std::thread::{self, ThreadId};
 
 use musig2::{
     AggNonce, BinaryEncoding, KeyAggContext, PartialSignature, PubNonce, SecNonce, adaptor,
-    secp::{MaybeScalar, Point, Scalar},
+    secp::{Point, Scalar},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

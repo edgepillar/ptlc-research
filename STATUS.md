@@ -1,10 +1,33 @@
 # Reference-client delivery status
 
-Status: **offline candidate development; application and core NO-GO**.
-No signing, wallet access, node activation, broadcast, operational recovery or
-funds are authorized by this status record.
+Status: **frozen v1 research reference; application and core NO-GO**.
+The `v1-research-freeze` tag selects this closure of the security, threat-model
+and qualification reference. Future protocol, cryptography and swap-engine work
+belongs in the follow-on components named in the
+[architecture handoff](ARCHITECTURE_HANDOFF.md). The accepted `62cbc55` comparison
+remains historical evidence. Its recorded overlay digest selects the
+[original overlay](https://github.com/edgepillar/ptlc-research/blob/62cbc55e4e15807ddb5e9b0c8d68a1471c75b8fb/compatibility/nom_pool_observation_test.go.txt).
+The freeze adds a license notice to the overlay without changing its test body.
 
-## Active delivery work
+## Known limitation of the frozen recovery reference
+
+[The Python reference](reference_client/recovery.py) can retain and verify an
+early short witness in `prepare_long_recovery`. Its `prepare_attempt("long")`
+still requires successful short execution (`UNLOCK_CONFIRMED`). This gate can
+withhold Bob's long attempt until `E_long`, even when the short Unlock send
+was confirmed at `send_timestamp < E_short`. The pinned NoM source preserves
+the send-confirming momentum timestamp for delayed receive. A delayed receive
+can therefore leave Bob without a timely long attempt while the short Unlock
+remains eligible. [Pinned delayed-receive test](https://github.com/zenon-network/go-zenon/blob/e4d3b59dc1a1edc8db43a4abc7bcb93bf8dc1254/zenon/mock/ptlc_delayed_receive_test.go#L54-L123).
+
+The swap engine must let Bob proceed with the verified exact short send and
+witness before `E_long`, subject to authenticated observation, the agreed
+confirmation budget and durable unknown-outcome recording before disclosure.
+Successful short contract receive and recipient credit are later outcome
+evidence. Explicit receive rejection has a separate policy. This frozen
+reference supplies no operational recovery or action authority.
+
+## Preserved delivery context
 
 The M1 D6 source tracking item covers `18db0ca`. Two CI workflows changed from
 `54f6bad`. The complete 621-file index reconstructs against the upstream Git
