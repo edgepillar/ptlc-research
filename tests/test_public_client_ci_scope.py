@@ -532,7 +532,8 @@ class PublicClientWorkspaceTests(unittest.TestCase):
 
     def test_a_supervision_exception_still_emits_all_available_originals(self):
         with tempfile.TemporaryDirectory(prefix='public-client-workspace-') as name:
-            root = Path(name)
+            # The workspace refuses symlinked ancestors, such as macOS /var.
+            root = Path(name).resolve()
             for directory in ('fixtures', 'streams', 'cargo-home', 'target'):
                 (root / directory).mkdir(mode=0o700)
             for index in range(4):
