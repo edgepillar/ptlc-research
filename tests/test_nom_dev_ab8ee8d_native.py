@@ -184,7 +184,8 @@ class NoMDevAb8ee8dNativeControls(unittest.TestCase):
 
     def test_artifact_reader_selects_original_rows_without_full_stdout_claim(self):
         with tempfile.TemporaryDirectory() as directory:
-            workspace = Path(directory)
+            # The reader refuses symlinked ancestors, such as macOS /var.
+            workspace = Path(directory).resolve()
             _, research = self.artifact_fixture(workspace)
             with mock.patch.object(runner,'research_source',return_value=research):
                 report, files = runner.inspect(workspace,research['head'])
@@ -197,7 +198,8 @@ class NoMDevAb8ee8dNativeControls(unittest.TestCase):
     def test_artifact_reader_refuses_missing_or_relabelled_event_evidence(self):
         for invalid in ('missing-events','full-stdout-export'):
             with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
-                workspace = Path(directory)
+                # Resolve so the refusal comes from the evidence, not the path.
+                workspace = Path(directory).resolve()
                 report, research = self.artifact_fixture(workspace)
                 if invalid=='missing-events':(workspace/'commands'/runner.EVENTS).unlink()
                 else:

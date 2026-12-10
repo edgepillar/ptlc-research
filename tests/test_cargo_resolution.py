@@ -171,6 +171,13 @@ class MetadataTests(unittest.TestCase):
         self.refuses(lambda v:v["packages"][0].update(unreviewed_field=True))
         self.refuses(lambda v:v["resolve"]["nodes"][0].update(unreviewed_field=True))
 
+    def test_optional_cargo_build_directory_is_checked_but_not_normalized(self):
+        value=deepcopy(self.fixture.value)
+        value["build_directory"]=str(self.fixture.workspace/"build")
+        self.assertEqual(self.fixture.normalize(value),self.fixture.baseline)
+        for selected in ("relative/build",str(self.fixture.workspace)+"/../build",None,1):
+            self.refuses(lambda v,s=selected:v.update(build_directory=s))
+
     def test_target_path_escapes_missing_files_and_symlinks_refuse(self):
         self.refuses(lambda v:v["packages"][1]["targets"][0].update(src_path=str(self.fixture.workspace/"outside.rs")))
         self.refuses(lambda v:v["packages"][1]["targets"][0].update(src_path=str(self.fixture.locations[check.key(self.fixture.packages[1])][0]/"missing.rs")))

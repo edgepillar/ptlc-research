@@ -41,6 +41,9 @@ GIT_MANIFESTS = {
 }
 TOP_FIELDS = {"packages", "workspace_members", "workspace_default_members", "resolve",
               "target_directory", "version", "workspace_root", "metadata"}
+# Later Cargo releases also report "build_directory". It is checked like
+# target_directory and never enters the normalized resolution.
+OPTIONAL_TOP_FIELDS = {"build_directory"}
 PACKAGE_FIELDS = {"name", "version", "id", "license", "license_file", "description", "source",
                   "dependencies", "targets", "features", "manifest_path", "metadata", "publish",
                   "authors", "categories", "default_run", "rust_version", "keywords", "readme",
@@ -252,13 +255,16 @@ def _normalize(raw, packages, workspace, registry, checkouts, *, worker=WORKERS[
     if type(worker) is not str or worker not in WORKERS:
         raise InputError("unsupported selected worker target")
     value = json_claim(raw)
-    exact(value, TOP_FIELDS)
+    if type(value) is not dict or not TOP_FIELDS <= set(value) <= TOP_FIELDS | OPTIONAL_TOP_FIELDS:
+        raise InputError("metadata fields differ")
     if type(value["version"]) is not int or value["version"] != 1:
         raise InputError("metadata format version differs")
     root_path = workspace / "qualification"
     if absolute(value["workspace_root"]) != root_path:
         raise InputError("selected workspace differs")
     absolute(value["target_directory"])
+    if "build_directory" in value:
+        absolute(value["build_directory"])
     reported = value["packages"]
     if type(reported) is not list or not 0 < len(reported) <= inputs.MAX_PACKAGES:
         raise InputError("metadata package bound exceeded")
