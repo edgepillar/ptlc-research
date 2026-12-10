@@ -4,6 +4,16 @@ An offline reference workspace for a fixed-recipient NoM-to-NoM swap client,
 with preserved Bitcoin-to-Zenon construction and qualification research.
 Independent research; no official implementation or activation proposal.
 
+**Archived on 2026-12-10.** This repository is a read-only reference frozen at
+tag `v1-research-freeze` and its final maintenance merge. Work continues in:
+
+- [zenon-ptlc-spec](https://github.com/edgepillar/zenon-ptlc-spec): the adaptor
+  profile v1, its vectors and the cross-language conformance checks (`v1.0.0`).
+- [ptlc-crypto-core](https://github.com/edgepillar/ptlc-crypto-core): the adaptor
+  signature library and its bindings (`v0.1.0`).
+- [ptlc-swap-engine](https://github.com/edgepillar/ptlc-swap-engine): the
+  two-party swap engine for local development networks.
+
 **Application and core remain NO-GO.** No usable swap client, production signer,
 authenticated chain observer, wallet integration or deployed service is supplied.
 
